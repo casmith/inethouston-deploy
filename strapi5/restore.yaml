@@ -1,0 +1,129 @@
+- name: Restore Strapi 5 (database and uploads) from the nightly S3 backup
+  hosts: web01
+  become: true
+  # Replaces the database and uploads/ with strapi5_latest.sql.gz and
+  # strapi5_uploads_latest.tar.gz (written by backup/backup-all-dbs.sh).
+  # Run strapi5/playbook.yaml first so the stack and its secrets exist.
+  vars:
+    strapi_dir: "{{ (deploy_path | default('/home/' ~ ansible_user)) }}/strapi5"
+    work_dir: /tmp/strapi5-restore
+    uploads_owner: "1000:1000"  # the image runs as node
+    s3_endpoint: https://usc1.contabostorage.com
+    s3_bucket: "{{ lookup('env', 'CONTABO_S3_BUCKET') | default('beoftexas-backup', true) }}"
+    s3_env:
+      AWS_ACCESS_KEY_ID: "{{ lookup('env', 'CONTABO_S3_ACCESS_KEY') }}"
+      AWS_SECRET_ACCESS_KEY: "{{ lookup('env', 'CONTABO_S3_SECRET_KEY') }}"
+  tasks:
+    - name: Check the stack is deployed
+      ansible.builtin.stat:
+        path: "{{ strapi_dir }}/docker-compose.yaml"
+      register: compose_file
+      failed_when: not compose_file.stat.exists
+
+    - name: Create a clean work directory
+      tags: [download]
+      ansible.builtin.file:
+        path: "{{ work_dir }}"
+        state: "{{ item }}"
+        mode: "0700"
+      loop: [absent, directory]
+
+    - name: Download the latest backups
+      tags: [download]
+      ansible.builtin.command:
+        cmd: aws --endpoint-url {{ s3_endpoint }} s3 cp s3://{{ s3_bucket }}/{{ item }} {{ work_dir }}/{{ item }}
+      environment: "{{ s3_env }}"
+      loop:
+        - strapi5_latest.sql.gz
+        - strapi5_uploads_latest.tar.gz
+      changed_when: false
+
+    - name: Verify the backups are valid, non-empty archives
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          gzip -t strapi5_latest.sql.gz
+          test "$(gzip -dc strapi5_latest.sql.gz | head -c 1 | wc -c)" -eq 1
+          tar -tzf strapi5_uploads_latest.tar.gz uploads/ >/dev/null
+        chdir: "{{ work_dir }}"
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Stop Strapi so nothing writes during the restore
+      ansible.builtin.command:
+        cmd: docker compose stop web
+        chdir: "{{ strapi_dir }}"
+
+    - name: Start Postgres
+      ansible.builtin.command:
+        cmd: docker compose up -d postgres
+        chdir: "{{ strapi_dir }}"
+
+    - name: Wait for Postgres
+      ansible.builtin.command:
+        cmd: docker compose exec -T postgres pg_isready -U strapi -d postgres
+        chdir: "{{ strapi_dir }}"
+      register: pg_ready
+      until: pg_ready.rc == 0
+      retries: 30
+      delay: 2
+      changed_when: false
+
+    - name: Recreate the database and load the dump
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          docker compose exec -T postgres dropdb -U strapi --if-exists --force strapi
+          docker compose exec -T postgres createdb -U strapi strapi
+          gzip -dc {{ work_dir }}/strapi5_latest.sql.gz \
+            | docker compose exec -T postgres psql -U strapi -d strapi -v ON_ERROR_STOP=1 -q
+        chdir: "{{ strapi_dir }}"
+        executable: /bin/bash
+
+    - name: Replace uploads/
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          rm -rf uploads.restoring
+          mkdir uploads.restoring
+          tar -xzf {{ work_dir }}/strapi5_uploads_latest.tar.gz -C uploads.restoring
+          chown -R {{ uploads_owner }} uploads.restoring/uploads
+          rm -rf uploads
+          mv uploads.restoring/uploads uploads
+          rmdir uploads.restoring
+        chdir: "{{ strapi_dir }}"
+        executable: /bin/bash
+
+    - name: Start Strapi
+      ansible.builtin.command:
+        cmd: docker compose up -d
+        chdir: "{{ strapi_dir }}"
+
+    - name: Wait for Strapi to answer its health check
+      ansible.builtin.command:
+        cmd: docker compose exec -T web wget -q --spider http://127.0.0.1:1337/_health
+        chdir: "{{ strapi_dir }}"
+      register: health
+      until: health.rc == 0
+      retries: 60
+      delay: 5
+      changed_when: false
+
+    - name: Check the restored content and admin
+      ansible.builtin.command:
+        cmd: docker compose exec -T web wget -qO- {{ item }}
+        chdir: "{{ strapi_dir }}"
+      loop:
+        - "http://127.0.0.1:1337/api/menus?pagination%5BpageSize%5D=1"
+        - "http://127.0.0.1:1337/admin/init"
+      register: checks
+      changed_when: false
+      failed_when: >-
+        checks.rc != 0 or
+        (item is search('/api/') and (checks.stdout | from_json).meta.pagination.total < 1) or
+        (item is search('/admin/') and (checks.stdout | from_json).data.hasAdmin != true)
+
+    - name: Remove the downloaded backups
+      ansible.builtin.file:
+        path: "{{ work_dir }}"
+        state: absent

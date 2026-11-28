@@ -24,7 +24,7 @@ services:
       DB_NAME: beoftexas
       DB_HOST: mariadb
       DB_USER: beoftexas
-      STRAPI_URL: https://demo-strapi.beoftexas.com
+      STRAPI_URL: https://strapi.beoftexas.com
     volumes:
       - public_files:/var/www/html/public
     depends_on:

@@ -9,7 +9,7 @@ set -eo pipefail
 #   OPTIONS:
 #     --manual    Tag backup as "manual" instead of updating "latest"
 #     --single    Only backup the specified database (requires DATABASE argument)
-#   DATABASE:     Database name to backup (beoftexas, wbaoftexas, strapi, strapi5, projectsend)
+#   DATABASE:     Database name to backup (beoftexas, wbaoftexas, strapi5, projectsend)
 #
 # Examples:
 #   backup-all-dbs.sh                    # Backup all databases, update latest
@@ -171,15 +171,6 @@ backup_mariadb() {
 
     echo "  -> Completed ${output_name}"
 }
-
-# Backup Strapi PostgreSQL
-if [ -z "$SINGLE_DB" ] || [ "$SINGLE_DB" = "strapi" ]; then
-    backup_postgres \
-        "strapi-postgres-1" \
-        "strapi" \
-        "strapi" \
-        "strapi"
-fi
 
 # Backup Strapi 5 PostgreSQL and its uploads (skipped until it is deployed)
 if [ -z "$SINGLE_DB" ] || [ "$SINGLE_DB" = "strapi5" ]; then
