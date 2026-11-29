@@ -5,7 +5,6 @@
     cert_email: admin@beoftexas.com
     demo_domains:
       - demo.beoftexas.com
-      - demo-strapi.beoftexas.com
       - demo.wbaoftexas.com
   tasks:
     - name: Creates directory

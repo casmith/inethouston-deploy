@@ -35,12 +35,11 @@ run_playbook() {
 }
 
 # Restore in order
-run_playbook "strapi/restore-db.yaml" "Step 1: Restore Strapi database (PostgreSQL)"
-run_playbook "strapi/restore-app.yaml" "Step 2: Restore Strapi app files"
-run_playbook "beoftexas/restore-db.yaml" "Step 3: Restore Benefit Elect of Texas database"
-run_playbook "wbaoftexas/restore-db.yaml" "Step 4: Restore WBA of Texas database"
-run_playbook "projectsend/restore.yaml" "Step 5: Restore ProjectSend (database + files)"
-run_playbook "nginx/restore-certbot.yaml" "Step 7: Restore SSL certificates"
+run_playbook "strapi5/restore.yaml" "Step 1: Restore Strapi 5 (database + uploads)"
+run_playbook "beoftexas/restore-db.yaml" "Step 2: Restore Benefit Elect of Texas database"
+run_playbook "wbaoftexas/restore-db.yaml" "Step 3: Restore WBA of Texas database"
+run_playbook "projectsend/restore.yaml" "Step 4: Restore ProjectSend (database + files)"
+run_playbook "nginx/restore-certbot.yaml" "Step 5: Restore SSL certificates"
 
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}Restore Complete!${NC}"
@@ -49,7 +48,7 @@ echo ""
 echo "All databases and files restored successfully!"
 echo ""
 echo "Restored:"
-echo "  ✓ Strapi database and app files"
+echo "  ✓ Strapi 5 database and uploads"
 echo "  ✓ Benefit Elect of Texas database"
 echo "  ✓ WBA of Texas database"
 echo "  ✓ ProjectSend database and files"

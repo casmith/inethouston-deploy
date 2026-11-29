@@ -63,16 +63,6 @@
       delay: 5
       changed_when: false
 
-    # One-off copy of the Strapi 3 content, straight from its container. The
-    # script refuses to touch a database that already has content.
-    - name: Import Strapi 3 content into an empty database
-      ansible.builtin.shell:
-        cmd: docker compose exec -T web node scripts/import-v3.js http://strapi-web:1337
-        chdir: "{{ strapi_dir }}"
-      register: import_result
-      changed_when: "'Imported' in import_result.stdout"
-      failed_when: import_result.rc != 0 and 'already has rows' not in import_result.stderr
-
     - name: Check for an admin user
       ansible.builtin.shell:
         cmd: docker compose exec -T web wget -qO- http://127.0.0.1:1337/admin/init
