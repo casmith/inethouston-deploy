@@ -15,7 +15,7 @@ services:
     restart: always
 
   web:
-    image: casmith/beoftexas:2026.11.28.0eed11b8
+    image: casmith/beoftexas:2026.12.13.4103a5a0
     env_file:
       - .env
     networks:
