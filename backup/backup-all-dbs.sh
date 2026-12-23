@@ -1,15 +1,16 @@
 #!/bin/bash
 set -eo pipefail
 
-# Nightly backup script for all databases
+# Nightly backup script for all databases, uploaded files and TLS certificates
 # Designed to be run on the production server via GitHub Actions
 # Requires: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY environment variables
 #
 # Usage: backup-all-dbs.sh [OPTIONS] [DATABASE]
 #   OPTIONS:
 #     --manual    Tag backup as "manual" instead of updating "latest"
-#     --single    Only backup the specified database (requires DATABASE argument)
-#   DATABASE:     Database name to backup (beoftexas, wbaoftexas, strapi5, projectsend)
+#     --single    Only backup the specified target (requires DATABASE argument)
+#   DATABASE:     Target to backup (beoftexas, wbaoftexas, strapi5, projectsend, certbot)
+#                 strapi5 and projectsend include their uploaded files
 #
 # Examples:
 #   backup-all-dbs.sh                    # Backup all databases, update latest
@@ -172,6 +173,47 @@ backup_mariadb() {
     echo "  -> Completed ${output_name}"
 }
 
+# Function to backup directories as a tar.gz
+# Usage: backup_files OUTPUT_NAME BASE_DIR DIR...
+# Uses sudo because some of the files (e.g. TLS private keys) are root-only.
+backup_files() {
+    local output_name=$1
+    local base_dir=$2
+    shift 2
+
+    echo "Backing up files: $output_name"
+
+    # Clean staging area
+    rm -rf $WORK_DIR/*
+
+    # Don't fill the disk: the archive can be as big as the files themselves
+    local needed_kb free_kb
+    needed_kb=$(cd "$base_dir" && sudo -n du -sck "$@" | awk 'END {print $1}')
+    free_kb=$(df -Pk "$WORK_DIR" | awk 'NR==2 {print $4}')
+    echo "  -> ${needed_kb} KB to archive, ${free_kb} KB free"
+    if [ "$needed_kb" -ge "$free_kb" ]; then
+        echo "ERROR: not enough free space in $WORK_DIR to archive $output_name" >&2
+        exit 1
+    fi
+
+    # tar exits 1 if a file changed while being read, which is expected on a
+    # live service; 2 and above are real failures
+    local file="$WORK_DIR/${output_name}_${TIMESTAMP}.tar.gz"
+    local rc=0
+    (umask 077 && sudo -n tar -czf - -C "$base_dir" "$@" > "$file") || rc=$?
+    if [ "$rc" -gt 1 ]; then
+        echo "ERROR: tar failed with exit code $rc: $output_name" >&2
+        exit 1
+    fi
+
+    verify_backup "$file"
+
+    # Upload immediately
+    upload_backup "$file" "$output_name" "tar.gz"
+
+    echo "  -> Completed ${output_name}"
+}
+
 # Backup Strapi 5 PostgreSQL and its uploads (skipped until it is deployed)
 if [ -z "$SINGLE_DB" ] || [ "$SINGLE_DB" = "strapi5" ]; then
     if docker inspect strapi5-postgres-1 >/dev/null 2>&1; then
@@ -224,6 +266,18 @@ if [ -z "$SINGLE_DB" ] || [ "$SINGLE_DB" = "projectsend" ]; then
         "projectsend_default" \
         "$DEPLOY_DIR/projectsend/secrets/projectsend_db_pw.txt" \
         "projectsend"
+fi
+
+# Backup TLS certificates and the Let's Encrypt account
+# (restored by nginx/restore-certbot.yaml)
+if [ -z "$SINGLE_DB" ] || [ "$SINGLE_DB" = "certbot" ]; then
+    backup_files "certbot" "$DEPLOY_DIR/nginx/data" certbot
+fi
+
+# Backup ProjectSend config and uploaded files (restored by
+# projectsend/restore.yaml). Last, as it is the largest.
+if [ -z "$SINGLE_DB" ] || [ "$SINGLE_DB" = "projectsend" ]; then
+    backup_files "projectsend_files" "$DEPLOY_DIR/projectsend/data" config web
 fi
 
 # Cleanup

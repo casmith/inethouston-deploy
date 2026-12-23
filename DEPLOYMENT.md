@@ -122,7 +122,17 @@ All services connect via a shared Docker network:
 - `/home/ubuntu/deploy/projectsend` - ProjectSend
 - `/home/ubuntu/deploy/nginx` - Nginx reverse proxy
 
-## Backup Playbooks
+## Backups
+
+The nightly workflow (`.github/workflows/nightly-backup.yaml`) runs
+`backup/backup-all-dbs.sh` on the server and uploads to S3:
+
+- All databases
+- Strapi 5 uploads (`strapi5_uploads_*`)
+- ProjectSend config and uploaded files (`projectsend_files_*`)
+- TLS certificates (`certbot_*`)
+
+### Manual playbooks
 
 Located in each service directory:
 
