@@ -2,6 +2,8 @@ name: nginx
 services:
    web:
      image: nginx:1.15-alpine
+     # Reload daily so nginx picks up certificates renewed by certbot
+     command: "/bin/sh -c 'while :; do sleep 24h & wait $${!}; nginx -s reload; done & exec nginx -g \"daemon off;\"'"
      ports:
        - "80:80"
        - "443:443"
