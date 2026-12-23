@@ -97,8 +97,7 @@ ansible-playbook -i hosts.yaml wbaoftexas/restore-db.yaml
 ansible-playbook -i hosts.yaml strapi5/restore.yaml
 ansible-playbook -i hosts.yaml projectsend/restore.yaml
 
-# Nginx configs and certificates
-ansible-playbook -i hosts.yaml nginx/restore-configs.yaml
+# Certificates (nginx configs come from nginx/conf when nginx is deployed)
 ansible-playbook -i hosts.yaml nginx/restore-certbot.yaml
 ```
 
@@ -137,7 +136,6 @@ The nightly workflow (`.github/workflows/nightly-backup.yaml`) runs
 Located in each service directory:
 
 - `nginx/backup-certbot.yaml` - Backup SSL certificates
-- `nginx/backup-configs.yaml` - Backup Nginx configs
 
 ## Troubleshooting
 
