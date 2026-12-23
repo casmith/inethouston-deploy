@@ -83,6 +83,14 @@
       ansible.builtin.debug:
         msg: "Backup file downloaded: {{ backup_file.stat.size }} bytes"
 
+    # Before anything is stopped or dropped. A failed dump can still be a valid
+    # but empty gzip, so check that it has content too.
+    - name: Test that the backup is a valid, non-empty gzip
+      ansible.builtin.shell: |
+        gunzip -t /tmp/wbaoftexas_latest.sql.gz && \
+        test "$(gunzip -c /tmp/wbaoftexas_latest.sql.gz | head -c 1 | wc -c)" -eq 1
+      changed_when: false
+
     - name: Stop wbaoftexas application service
       ansible.builtin.shell: |
         cd {{ deploy_path }} && \
@@ -128,12 +136,6 @@
     - name: Display database creation status
       ansible.builtin.debug:
         msg: "Database created successfully"
-
-    - name: Test backup file integrity
-      ansible.builtin.shell: gunzip -t /tmp/wbaoftexas_latest.sql.gz
-      register: integrity_check
-      changed_when: false
-      failed_when: integrity_check.rc != 0
 
     - name: Restore database from backup
       ansible.builtin.shell: |
